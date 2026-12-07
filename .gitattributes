@@ -1,0 +1,11 @@
+# Package Control builds releases via git archive; exclude dev-only files.
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.github export-ignore
+/tests export-ignore
+/pyproject.toml export-ignore
+
+# Consistent LF line endings across platforms.
+*.py text eol=lf
+*.sublime-* text eol=lf
+*.md text eol=lf

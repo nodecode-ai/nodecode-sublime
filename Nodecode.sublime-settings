@@ -1,0 +1,70 @@
+{
+	// API key for Nodecode (leave empty to read from the environment variable named in api_key_env).
+	"api_key": "",
+
+	// Environment variable checked when api_key is empty.
+	"api_key_env": "NODECODE_API_KEY",
+
+	// OpenAI-compatible API base URL (default: Nodecode Cyber v1 API).
+	// Also supports any HTTPS OpenAI-compatible endpoint or localhost/127.0.0.1 for local servers.
+	"base_url": "https://api.nodecode.ai/v1",
+
+	// Model ID sent to /chat/completions.
+	"model": "nodecode-cyber-v1",
+
+	// Reasoning effort for Cyber v1: "none", "low", "medium", or "high".
+	"reasoning_effort": "medium",
+
+	// Include model reasoning in Ask, Explain, and Security Audit responses.
+	// Reasoning is never inserted into source buffers during Edit Selection.
+	"include_thinking": false,
+
+	// Stream tokens incrementally into the output view.
+	"stream": true,
+
+	// Sampling temperature (0.0 to 2.0).
+	"temperature": 0.2,
+
+	// Maximum completion tokens per request (null omits the parameter).
+	"max_tokens": 4096,
+
+	// HTTP socket timeout in seconds (10 to 600).
+	"timeout_seconds": 180,
+
+	// Automatic retries on HTTP 429, 502, 503, and 504 (0 to 5).
+	"max_retries": 2,
+
+	// Send a hashed per-project/per-file prompt_cache_key to maximize prefix cache hits
+	// without transmitting local file paths.
+	"enable_prompt_cache_key": true,
+
+	// Optional namespace prefix mixed into the hashed prompt_cache_key.
+	"prompt_cache_prefix": "sublime",
+
+	// Maximum characters attached from the active selection or file (0 disables truncation).
+	"max_input_chars": 120000,
+
+	// Optional pre-flight estimated USD cost cap per request (null disables the cap).
+	"max_cost_per_request_usd": null,
+
+	// Refuse to send files matching blocked_filename_patterns unless explicitly disabled.
+	"block_sensitive_files": true,
+
+	// Case-insensitive filename glob patterns blocked when block_sensitive_files is true.
+	"blocked_filename_patterns": [
+		".env",
+		".env.*",
+		"*.pem",
+		"*.key",
+		"*.p12",
+		"*.pfx",
+		"*id_rsa*",
+		"*id_ed25519*",
+		"*.kdbx",
+		"*credentials*",
+		"*secret*"
+	],
+
+	// Where Ask, Explain, and Security Audit write output: "view" (new Markdown scratch tab) or "panel".
+	"output_target": "view"
+}

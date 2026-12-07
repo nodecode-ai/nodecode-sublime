@@ -1,0 +1,43 @@
+[
+	{
+		"id": "tools",
+		"children": [
+			{
+				"caption": "Nodecode",
+				"id": "nodecode_tools",
+				"children": [
+					{ "caption": "Ask About Selection or File...", "command": "nodecode_ask" },
+					{ "caption": "Security Audit Selection or File", "command": "nodecode_security_audit" },
+					{ "caption": "Explain Selection", "command": "nodecode_explain_selection" },
+					{ "caption": "Edit Selection...", "command": "nodecode_edit_selection" },
+					{ "caption": "-" },
+					{ "caption": "Cancel Active Request", "command": "nodecode_cancel" },
+					{ "caption": "Check API Connection", "command": "nodecode_check_connection" }
+				]
+			}
+		]
+	},
+	{
+		"id": "preferences",
+		"children": [
+			{
+				"id": "package-settings",
+				"children": [
+					{
+						"caption": "Nodecode",
+						"children": [
+							{
+								"caption": "Settings",
+								"command": "edit_settings",
+								"args": {
+									"base_file": "${packages}/Nodecode/Nodecode.sublime-settings",
+									"default": "// Nodecode user settings (defaults are on the left)\n{\n\t$0\n}\n"
+								}
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+]

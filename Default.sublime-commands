@@ -1,0 +1,34 @@
+[
+	{
+		"caption": "Nodecode: Ask About Selection or File...",
+		"command": "nodecode_ask"
+	},
+	{
+		"caption": "Nodecode: Security Audit Selection or File",
+		"command": "nodecode_security_audit"
+	},
+	{
+		"caption": "Nodecode: Explain Selection",
+		"command": "nodecode_explain_selection"
+	},
+	{
+		"caption": "Nodecode: Edit Selection...",
+		"command": "nodecode_edit_selection"
+	},
+	{
+		"caption": "Nodecode: Cancel Active Request",
+		"command": "nodecode_cancel"
+	},
+	{
+		"caption": "Nodecode: Check API Connection",
+		"command": "nodecode_check_connection"
+	},
+	{
+		"caption": "Preferences: Nodecode Settings",
+		"command": "edit_settings",
+		"args": {
+			"base_file": "${packages}/Nodecode/Nodecode.sublime-settings",
+			"default": "// Nodecode user settings (defaults are on the left)\n{\n\t$0\n}\n"
+		}
+	}
+]
