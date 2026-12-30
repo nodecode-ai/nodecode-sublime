@@ -26,6 +26,9 @@ def _load_plugin_module():
         def empty(self):
             return self._a == self._b
 
+        def size(self):
+            return self.end() - self.begin()
+
     class FakeSettings:
         def __init__(self, data=None):
             self._data = dict(data or {})
@@ -260,6 +263,75 @@ class TestPluginCommands(unittest.TestCase):
             win.input_callback("Change to 99")
         self.assertEqual(view._text, "x = 2")
         self.assertTrue(any("buffer changed" in e for e in sublime_mod.errors))
+
+    def _counting_view(self, FakeView, **kwargs):
+        copied = []
+
+        class CountingView(FakeView):
+            def substr(self, region):
+                copied.append(region.size())
+                return super().substr(region)
+
+        return CountingView(**kwargs), copied
+
+    def test_large_buffer_is_cut_before_it_is_copied(self) -> None:
+        plugin_mod, _, FakeView, _, _ = _load_plugin_module()
+        text = "0123456789" * 5000
+        view, copied = self._counting_view(FakeView, text=text, file_name="/repo/big.py")
+        cfg = dict(plugin_mod._load_config(), max_input_chars=1000)
+        code, _, _, is_selection, truncated = plugin_mod._extract_view_context(view, cfg)
+        self.assertEqual(code, text[:1000] + "\n\n[... truncated 49000 characters by max_input_chars ...]")
+        self.assertEqual((is_selection, truncated), (False, True))
+        self.assertEqual(sum(copied), 1000)
+
+    def test_selections_share_the_limit(self) -> None:
+        plugin_mod, _, FakeView, _, FakeRegion = _load_plugin_module()
+        text = "0123456789" * 500
+        spans = [(0, 600), (1000, 1600), (2000, 2600)]
+        joined = "\n\n".join(text[a:b] for a, b in spans)
+        # 601 and 602 end inside and right after the first separator.
+        for limit in (1, 600, 601, 602, 1000, len(joined) - 1):
+            view, copied = self._counting_view(FakeView, text=text, sel=[FakeRegion(a, b) for a, b in spans])
+            cfg = dict(plugin_mod._load_config(), max_input_chars=limit)
+            code, _, _, is_selection, truncated = plugin_mod._extract_view_context(view, cfg)
+            notice = "\n\n[... truncated {} characters by max_input_chars ...]".format(len(joined) - limit)
+            self.assertEqual(code, joined[:limit] + notice)
+            self.assertEqual((is_selection, truncated), (True, True))
+            self.assertLessEqual(sum(copied), limit)
+        for limit in (0, len(joined)):
+            view, _ = self._counting_view(FakeView, text=text, sel=[FakeRegion(a, b) for a, b in spans])
+            cfg = dict(plugin_mod._load_config(), max_input_chars=limit)
+            code, _, _, _, truncated = plugin_mod._extract_view_context(view, cfg)
+            self.assertEqual((code, truncated), (joined, False))
+
+    def test_edit_refuses_a_selection_over_the_limit_without_copying_it(self) -> None:
+        plugin_mod, sublime_mod, FakeView, FakeWindow, FakeRegion = _load_plugin_module()
+        sublime_mod._settings.set("max_input_chars", 100)
+        win = FakeWindow()
+        view, copied = self._counting_view(
+            FakeView, text="x" * 500, file_name="/repo/a.py", sel=[FakeRegion(0, 101)], window=win
+        )
+        plugin_mod.NodecodeEditSelectionCommand(view).run(None)
+        self.assertEqual(copied, [])
+        self.assertIsNone(win.input_callback)
+        self.assertTrue(any("more than max_input_chars (100)" in e for e in sublime_mod.errors))
+
+    def test_streamed_chunks_share_one_ui_callback(self) -> None:
+        plugin_mod, sublime_mod, FakeView, _, _ = _load_plugin_module()
+        queued = []
+        sublime_mod.set_timeout = lambda fn, delay=0: queued.append(fn)
+        view = FakeView()
+        append = plugin_mod._ViewAppender(view).append
+        chunks = ["chunk {}\n".format(i) for i in range(5000)]
+        for chunk in chunks:
+            append(chunk)
+        self.assertEqual(len(queued), 1)
+        queued.pop()()
+        self.assertEqual(view._text, "".join(chunks))
+        append("tail")
+        self.assertEqual(len(queued), 1)
+        queued.pop()()
+        self.assertEqual(view._text, "".join(chunks) + "tail")
 
 
 if __name__ == "__main__":

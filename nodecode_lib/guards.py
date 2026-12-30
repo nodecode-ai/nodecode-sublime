@@ -79,13 +79,9 @@ def is_blocked_path(
     return None
 
 
-def truncate_content(text: str, max_chars: int) -> Tuple[str, bool]:
-    """Truncate text to max_chars if positive, returning (result, was_truncated)."""
-    if max_chars <= 0 or len(text) <= max_chars:
-        return text, False
-    omitted = len(text) - max_chars
-    notice = "\n\n[... truncated {} characters by max_input_chars ...]".format(omitted)
-    return text[:max_chars] + notice, True
+def truncation_notice(omitted: int) -> str:
+    """Tell the model how much of the attached text was left out."""
+    return "\n\n[... truncated {} characters by max_input_chars ...]".format(omitted)
 
 
 def redact_secrets(text: str, extra_secrets: Iterable[str] = ()) -> str:

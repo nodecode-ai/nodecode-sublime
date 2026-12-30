@@ -23,7 +23,6 @@ from nodecode_lib.guards import (
     extract_code_replacement,
     is_blocked_path,
     redact_secrets,
-    truncate_content,
     validate_base_url,
 )
 from nodecode_lib.prompts import (
@@ -81,16 +80,6 @@ class TestGuards(unittest.TestCase):
         self.assertEqual(is_blocked_path("/app/prod_secret.json"), "*secret*")
         self.assertIsNone(is_blocked_path("/app/src/auth.py"))
         self.assertIsNone(is_blocked_path(None))
-
-    def test_truncate_content(self) -> None:
-        text, trunc = truncate_content("abcdef", 10)
-        self.assertEqual(text, "abcdef")
-        self.assertFalse(trunc)
-
-        text2, trunc2 = truncate_content("abcdefghij", 4)
-        self.assertTrue(trunc2)
-        self.assertTrue(text2.startswith("abcd"))
-        self.assertIn("truncated 6 characters", text2)
 
     def test_redact_secrets(self) -> None:
         raw = "Authorization: Bearer nc_live_secretvalue123456 failed with sk-abcdef1234567890"

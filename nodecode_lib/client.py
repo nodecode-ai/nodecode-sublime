@@ -13,7 +13,7 @@ from urllib import request as urllib_request
 from .guards import redact_secrets, validate_base_url
 
 
-USER_AGENT = "nodecode-sublime/0.1.1"
+USER_AGENT = "nodecode-sublime/0.1.2"
 RETRYABLE_STATUS_CODES = frozenset((429, 502, 503, 504))
 VALID_REASONING_EFFORTS = frozenset(("none", "low", "medium", "high"))
 

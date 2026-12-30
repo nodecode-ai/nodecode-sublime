@@ -21,7 +21,7 @@ from .nodecode_lib.guards import (
     extract_code_replacement,
     is_blocked_path,
     redact_secrets,
-    truncate_content,
+    truncation_notice,
 )
 from .nodecode_lib.prompts import (
     build_ask_messages,
@@ -34,6 +34,7 @@ from .nodecode_lib.prompts import (
 SETTINGS_FILE = "Nodecode.sublime-settings"
 STATUS_KEY = "nodecode_status"
 OUTPUT_PANEL_NAME = "nodecode"
+OUTPUT_FLUSH_MS = 50
 
 
 class _RequestRegistry:
@@ -109,6 +110,32 @@ def _syntax_display_name(view: sublime.View) -> Optional[str]:
     return None
 
 
+def _read_regions(
+    view: sublime.View, regions: List[sublime.Region], max_chars: int
+) -> Tuple[str, bool]:
+    """Join regions with blank lines, copying at most max_chars out of the buffer (0 = no limit).
+
+    This runs on the UI thread, so the limit applies before the copy, not after it.
+    """
+    separator = "\n\n"
+    total = sum(region.size() for region in regions) + len(separator) * (len(regions) - 1)
+    if max_chars <= 0 or total <= max_chars:
+        return separator.join(view.substr(region) for region in regions), False
+
+    parts = []  # type: List[str]
+    remaining = max_chars
+    for region in regions:
+        if parts:
+            parts.append(separator[:remaining])
+            remaining -= len(parts[-1])
+        if remaining <= 0:
+            break
+        start = region.begin()
+        parts.append(view.substr(sublime.Region(start, min(region.end(), start + remaining))))
+        remaining -= len(parts[-1])
+    return "".join(parts) + truncation_notice(total - max_chars), True
+
+
 def _extract_view_context(
     view: Optional[sublime.View],
     cfg: Dict[str, Any],
@@ -130,11 +157,9 @@ def _extract_view_context(
                 )
             )
 
-    selected_chunks = [view.substr(region) for region in view.sel() if not region.empty()]
-    if selected_chunks:
-        raw_code = "\n\n".join(selected_chunks)
-        is_selection = True
-    elif require_selection:
+    regions = [region for region in view.sel() if not region.empty()]
+    is_selection = bool(regions)
+    if not is_selection and require_selection:
         return (
             None,
             os.path.basename(full_path) if full_path else None,
@@ -142,11 +167,11 @@ def _extract_view_context(
             False,
             False,
         )
-    else:
-        raw_code = view.substr(sublime.Region(0, view.size()))
-        is_selection = False
+    if not is_selection:
+        regions = [sublime.Region(0, view.size())]
 
-    if not raw_code.strip():
+    code, was_truncated = _read_regions(view, regions, cfg["max_input_chars"])
+    if not code.strip():
         return (
             None,
             os.path.basename(full_path) if full_path else None,
@@ -155,9 +180,8 @@ def _extract_view_context(
             False,
         )
 
-    trimmed, was_truncated = truncate_content(raw_code, cfg["max_input_chars"])
     display_name = os.path.basename(full_path) if full_path else None
-    return trimmed, display_name, _syntax_display_name(view), is_selection, was_truncated
+    return code, display_name, _syntax_display_name(view), is_selection, was_truncated
 
 
 def _compute_cache_key(
@@ -195,15 +219,32 @@ def _open_output_view(window: sublime.Window, title: str, cfg: Dict[str, Any]) -
     return output_view
 
 
-def _append_to_view(view: sublime.View, text: str) -> None:
-    if not text:
-        return
+class _ViewAppender:
+    """Append text to a view from any thread, with at most one UI callback queued at a time."""
 
-    def _do() -> None:
-        if view.is_valid():
-            view.run_command("nodecode_append_text", {"text": text})
+    def __init__(self, view: sublime.View) -> None:
+        self._view = view
+        self._lock = threading.Lock()
+        self._pending = []  # type: List[str]
+        self._scheduled = False
 
-    sublime.set_timeout(_do, 0)
+    def append(self, text: str) -> None:
+        if not text:
+            return
+        with self._lock:
+            self._pending.append(text)
+            if self._scheduled:
+                return
+            self._scheduled = True
+        sublime.set_timeout(self._flush, OUTPUT_FLUSH_MS)
+
+    def _flush(self) -> None:
+        with self._lock:
+            text = "".join(self._pending)
+            self._pending = []
+            self._scheduled = False
+        if self._view.is_valid():
+            self._view.run_command("nodecode_append_text", {"text": text})
 
 
 def _set_status(window: sublime.Window, message: str) -> None:
@@ -263,8 +304,8 @@ def _run_streaming_task(
         sublime.error_message("Nodecode: {}".format(redact_secrets(str(exc), (cfg["api_key"],))))
         return
 
-    output_view = _open_output_view(window, title, cfg)
-    _append_to_view(output_view, "# {}\n\n_{}_\n\n".format(title, header_line))
+    append_output = _ViewAppender(_open_output_view(window, title, cfg)).append
+    append_output("# {}\n\n_{}_\n\n".format(title, header_line))
     cancel_event = _REGISTRY.start()
     cache_key = _compute_cache_key(window, source_view, cfg)
 
@@ -277,15 +318,15 @@ def _run_streaming_task(
                 return
             if not state["in_thinking"]:
                 state["in_thinking"] = True
-                _append_to_view(output_view, "<details>\n<summary>Reasoning</summary>\n\n")
-            _append_to_view(output_view, chunk)
+                append_output("<details>\n<summary>Reasoning</summary>\n\n")
+            append_output(chunk)
 
         def _on_content(chunk: str) -> None:
             if state["in_thinking"]:
                 state["in_thinking"] = False
-                _append_to_view(output_view, "\n\n</details>\n\n")
+                append_output("\n\n</details>\n\n")
             state["saw_content"] = True
-            _append_to_view(output_view, chunk)
+            append_output(chunk)
 
         try:
             content, reasoning, usage = client.chat_completion(
@@ -301,29 +342,28 @@ def _run_streaming_task(
                 cancel_event=cancel_event,
             )
             if state["in_thinking"]:
-                _append_to_view(output_view, "\n\n</details>\n\n")
+                append_output("\n\n</details>\n\n")
             if not content and reasoning:
-                _append_to_view(
-                    output_view,
+                append_output(
                     "_[Model spent max_tokens on reasoning before emitting final text; "
                     "increase max_tokens or lower reasoning_effort.]_\n",
                 )
             summary = format_usage_summary(usage, cfg["model"])
             if summary:
-                _append_to_view(output_view, "\n\n---\n`{}`\n".format(summary))
+                append_output("\n\n---\n`{}`\n".format(summary))
                 _set_status(window, "Nodecode: done ({})".format(summary))
             else:
                 _set_status(window, "Nodecode: done")
         except RequestCancelledError:
-            _append_to_view(output_view, "\n\n_[Request cancelled]_\n")
+            append_output("\n\n_[Request cancelled]_\n")
             _set_status(window, "Nodecode: cancelled")
         except NodecodeError as exc:
             msg = redact_secrets(str(exc), (cfg["api_key"],))
-            _append_to_view(output_view, "\n\n**Error:** {}\n".format(msg))
+            append_output("\n\n**Error:** {}\n".format(msg))
             _set_status(window, "Nodecode: error")
         except Exception as exc:
             msg = redact_secrets(str(exc), (cfg["api_key"],))
-            _append_to_view(output_view, "\n\n**Unexpected error:** {}\n".format(msg))
+            append_output("\n\n**Unexpected error:** {}\n".format(msg))
             _set_status(window, "Nodecode: error")
         finally:
             _REGISTRY.finish(cancel_event)
@@ -495,7 +535,6 @@ class NodecodeEditSelectionCommand(sublime_plugin.TextCommand):
             sublime.status_message("Nodecode: select code to edit first.")
             return
         target_region = non_empty[0]
-        original_text = self.view.substr(target_region)
         cfg = _load_config()
 
         full_path = self.view.file_name()
@@ -510,6 +549,17 @@ class NodecodeEditSelectionCommand(sublime_plugin.TextCommand):
                 )
                 return
 
+        limit = cfg["max_input_chars"]
+        if 0 < limit < target_region.size():
+            sublime.error_message(
+                "Nodecode: the selection has {} characters, more than max_input_chars ({}). "
+                "Select less, or raise the limit in Nodecode settings.".format(
+                    target_region.size(), limit
+                )
+            )
+            return
+
+        original_text = self.view.substr(target_region)
         filename = os.path.basename(full_path) if full_path else None
         syntax_name = _syntax_display_name(self.view)
 

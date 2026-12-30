@@ -76,7 +76,7 @@ Or configure it in your user `Nodecode.sublime-settings`:
 | `include_thinking` | `false` | Show model reasoning inside a `<details>` block for Ask/Explain/Audit. |
 | `stream` | `true` | Stream SSE chunks incrementally into the output buffer. |
 | `enable_prompt_cache_key` | `true` | Send hashed per-workspace `prompt_cache_key` for prefix cache reuse. |
-| `max_input_chars` | `120000` | Truncation cap for attached buffer content (`0` disables). |
+| `max_input_chars` | `120000` | Truncation cap for attached buffer content (`0` disables). Edit Selection refuses a larger selection. |
 | `max_cost_per_request_usd` | `null` | Optional pre-flight worst-case USD cap before sending a request. |
 | `block_sensitive_files` | `true` | Refuse to send files matching `blocked_filename_patterns`. |
 | `output_target` | `"view"` | `"view"` (new Markdown scratch tab) or `"panel"` (bottom output panel). |
